@@ -1,8 +1,14 @@
 # jobs_agent/agent.py
+import logging
 import os
 
 from google.adk.agents import LlmAgent
 from toolbox_adk import ToolboxToolset
+
+
+logger = logging.getLogger(__name__)
+logging.basicConfig(format="[%(levelname)s]: %(message)s", level=logging.INFO)
+
 
 TOOLBOX_URL = os.environ.get("TOOLBOX_URL", "http://127.0.0.1:5000")
 
@@ -32,3 +38,12 @@ and suggest similar alternatives from the search results.
 Be conversational, knowledgeable, and concise.""",
     tools=[toolbox],
 )
+
+if __name__ == "__main__":
+    import uvicorn
+    from google.adk.cli.fast_api import get_fast_api_app
+
+    PORT = int(os.getenv("PORT", 8082))
+    logger.info(f"🚀 Starting jobs_agent Web UI on port {PORT}")
+    app = get_fast_api_app(web=True, agents_dir=os.path.dirname(__file__) or ".")
+    uvicorn.run(app, host="0.0.0.0", port=PORT)

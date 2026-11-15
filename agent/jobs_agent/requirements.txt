@@ -1,0 +1,5 @@
+google-adk
+toolbox-adk
+google-genai
+fastapi
+uvicorn

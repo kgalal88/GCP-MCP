@@ -194,7 +194,7 @@ echo "Toolbox URL: $TOOLBOX_URL"
 
 ```bash
 gcloud run deploy jobs-agent \
-  --source jobs-agent \
+  --source jobs_agent \
   --region $REGION \
   --project=$GOOGLE_CLOUD_PROJECT \
   --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
