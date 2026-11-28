@@ -355,7 +355,9 @@ Verify Connection: Once created, verify the connection state of the Endpoint Att
 For more details please refer to the below guide.
 https://docs.cloud.google.com/apigee/docs/api-platform/architecture/southbound-networking-patterns-endpoints#create-an-endpoint-attachment
 
-### 6. Create Client VM & PSC Attachment for Proxy
+### 6. Test the load balancer
+
+#### 6.1 Create Client VM
 
 ```bash
 gcloud compute instances create vm-client \
@@ -378,7 +380,7 @@ gcloud compute firewall-rules create fw-allow-ssh \
 
 ---
 
-## Verification & Testing
+#### 6.2 Verification & Testing
 
 List all internal forwarding rule IPs and inspect the toolbox service:
 
