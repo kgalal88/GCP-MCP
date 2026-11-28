@@ -369,7 +369,7 @@ gcloud compute ssh vm-client \
 Inside `vm-client`:
 
 ```bash
-export TOOLBOX_LB_IP="10.1.2.7"        # Replace with serverless-lb-forwarding-rule-toolbox-service IP
+export TOOLBOX_LB_IP="10.1.2.7"      # Replace with serverless-lb-forwarding-rule-toolbox-service IP
 export PROXY_LB_IP="10.1.2.4"        # Replace with serverless-lb-forwarding-rule IP
 export JOBS_AGENT_LB_IP="10.1.2.5"   # Replace with serverless-lb-forwarding-rule-jobs-agent IP
 
