@@ -119,6 +119,8 @@ gcloud run services add-iam-policy-binding toolbox-service-internal \
 
 #### 2.1 Create the load balancer
 
+<img width="1013" height="297" alt="image" src="https://github.com/user-attachments/assets/b86c65f5-83bb-4207-b8ea-ac76c3c30d37" />
+
 ```bash
 gcloud compute network-endpoint-groups create toolbox-service-neg \
   --region="$REGION" \
