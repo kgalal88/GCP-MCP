@@ -106,21 +106,16 @@ gcloud run deploy toolbox-service-internal \
   --region="$REGION" \
   --project="$GOOGLE_CLOUD_PROJECT" \
   --ingress=internal \
-  --set-env-vars "DB_PASSWORD=$DB_PASSWORD,DB_INSTANCE=$DB_INSTANCE,DB_NAME=$DB_NAME,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,REGION=$REGION,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION"
+  --set-env-vars "DB_PASSWORD=$DB_PASSWORD,DB_INSTANCE=$DB_INSTANCE,DB_NAME=$DB_NAME,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,REGION=$REGION,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION" \
+  --service-account="$TARGET_SA" \
+  --network=lb-network \
+  --subnet=lb-subnet
 
 gcloud run services add-iam-policy-binding toolbox-service-internal \
   --project="$GOOGLE_CLOUD_PROJECT" \
   --region="$REGION" \
   --member="serviceAccount:$TARGET_SA" \
   --role="roles/run.invoker"
-
-gcloud run services update toolbox-service-internal \
-  --add-custom-audiences=jobs-agent \
-  --project="$GOOGLE_CLOUD_PROJECT" \
-  --region="$REGION" \
-  --service-account="$TARGET_SA" \
-  --network=lb-network \
-  --subnet=lb-subnet
 
 gcloud compute network-endpoint-groups create toolbox-service-neg \
   --region="$REGION" \
@@ -195,21 +190,17 @@ gcloud run deploy jobs-agent-internal \
   --region="$REGION" \
   --project="$GOOGLE_CLOUD_PROJECT" \
   --ingress=internal \
-  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL_INTERNAL,AGENT_API_URL=$AGENT_URL_INTERNAL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
+  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL_INTERNAL,AGENT_API_URL=$AGENT_URL_INTERNAL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE" \
+  --add-custom-audiences=jobs-agent \
+  --service-account="$TARGET_SA" \
+  --network=lb-network \
+  --subnet=lb-subnet
 
 gcloud run services add-iam-policy-binding jobs-agent-internal \
   --project="$GOOGLE_CLOUD_PROJECT" \
   --region="$REGION" \
   --member="serviceAccount:$TARGET_SA" \
   --role="roles/run.invoker"
-
-gcloud run services update jobs-agent-internal \
-  --add-custom-audiences=jobs-agent \
-  --project="$GOOGLE_CLOUD_PROJECT" \
-  --region="$REGION" \
-  --service-account="$TARGET_SA" \
-  --network=lb-network \
-  --subnet=lb-subnet
 
 gcloud compute network-endpoint-groups create jobs-agent-neg \
   --region="$REGION" \
@@ -259,11 +250,6 @@ AGENT_IP=$(gcloud compute forwarding-rules describe serverless-lb-forwarding-rul
   --project="$GOOGLE_CLOUD_PROJECT" \
   --format="value(IPAddress)")
 export AGENT_URL_INTERNAL="https://${AGENT_IP}"
-
-gcloud run services update jobs-agent-internal \
-  --region="$REGION" \
-  --project="$GOOGLE_CLOUD_PROJECT" \
-  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL_INTERNAL,AGENT_API_URL=$AGENT_URL_INTERNAL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
 ```
 
 ### 4. Deploy & Expose `fastapi-job-proxy-internal`
@@ -383,10 +369,15 @@ gcloud compute ssh vm-client \
 Inside `vm-client`:
 
 ```bash
+export TOOLBOX_LB_IP="10.1.2.7"        # Replace with serverless-lb-forwarding-rule-toolbox-service IP
 export PROXY_LB_IP="10.1.2.4"        # Replace with serverless-lb-forwarding-rule IP
 export JOBS_AGENT_LB_IP="10.1.2.5"   # Replace with serverless-lb-forwarding-rule-jobs-agent IP
 
-# 1. Generate an OIDC token with custom audience "jobs-agent"
+# 1. Test the MCP ToolBox
+curl --request GET \
+  --url https://${TOOLBOX_LB_IP}/api/toolset -k
+
+# 2. Generate an OIDC token with custom audience "jobs-agent"
 curl --request POST \
   --url "https://${PROXY_LB_IP}/generate-token" \
   --header 'Content-Type: application/json' \
@@ -396,7 +387,7 @@ curl --request POST \
 
 export TOKEN="<PASTE_GENERATED_JWT_TOKEN>"
 
-# 2. Query /search-jobs via the proxy
+# 3. Query /search-jobs via the proxy
 curl --request POST \
   --url "https://${PROXY_LB_IP}/search-jobs" \
   --header "Authorization: Bearer $TOKEN" \
@@ -406,7 +397,7 @@ curl --request POST \
     "tech_stack": "Angular"
   }' -k
 
-# 3. Create an agent session directly via the jobs-agent internal LB
+# 4. Create an agent session directly via the jobs-agent internal LB
 curl --request POST \
   --url "https://${JOBS_AGENT_LB_IP}/apps/workspace/users/user/sessions" \
   --header "Authorization: Bearer $TOKEN" \
