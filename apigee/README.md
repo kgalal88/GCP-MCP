@@ -333,6 +333,8 @@ This can be done in the Google Cloud Console by navigating to Apigee > Managemen
 You can also use the Apigee API (e.g., using a REST API call). The request will include the service_attachment URI.
 
 Verify Connection: Once created, verify the connection state of the Endpoint Attachment is ACCEPTED and the state is ACTIVE. The Endpoint Attachment will provide a Host IP address that you will use in your API Proxies.
+For more details please refer to the below guide.
+https://docs.cloud.google.com/apigee/docs/api-platform/architecture/southbound-networking-patterns-endpoints#create-an-endpoint-attachment
 
 ### 6. Create Client VM & PSC Attachment for Proxy
 
