@@ -20,7 +20,7 @@ This repository deploys an internal, VPC-backed Google Cloud Run microservices s
    - All Cloud Run services use `--ingress=internal` and are exposed via serverless Network Endpoint Groups (NEGs), backend services, URL maps, target HTTPS proxies (`lb-self-cert`), and regional forwarding rules on port `443`.
 3. **Private Service Connect (PSC)**:
    - Service attachments expose the toolbox and proxy forwarding rules for private cross-VPC consumption.
-
+<img width="2200" height="1238" alt="image" src="https://github.com/user-attachments/assets/1f4b6b50-d462-4fea-b87a-597520f28ff1" />
 ---
 
 ## Prerequisites
