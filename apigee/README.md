@@ -242,7 +242,7 @@ gcloud compute forwarding-rules create serverless-lb-forwarding-rule-jobs-agent 
   --project="$GOOGLE_CLOUD_PROJECT"
 ```
 
-Capture the internal IP of `serverless-lb-forwarding-rule-jobs-agent` (e.g., `10.1.2.5`) and update `jobs-agent-internal` with `AGENT_URL_INTERNAL`:
+Capture the internal IP of `serverless-lb-forwarding-rule-jobs-agent` (e.g., `10.1.2.5`):
 
 ```bash
 AGENT_IP=$(gcloud compute forwarding-rules describe serverless-lb-forwarding-rule-jobs-agent \
@@ -252,7 +252,7 @@ AGENT_IP=$(gcloud compute forwarding-rules describe serverless-lb-forwarding-rul
 export AGENT_URL_INTERNAL="https://${AGENT_IP}"
 ```
 
-### 4. Deploy & Expose `fastapi-job-proxy-internal`
+### 4. Deploy & Expose `fastapi-job-proxy-internal` and create its PSC service attachment
 
 ```bash
 cd ../fastapi-job-proxy/
@@ -307,9 +307,34 @@ gcloud compute forwarding-rules create serverless-lb-forwarding-rule \
   --region="$REGION" \
   --ports=443 \
   --project="$GOOGLE_CLOUD_PROJECT"
+
+gcloud compute networks subnets create lb-psc-subnet \
+  --purpose=PRIVATE_SERVICE_CONNECT \
+  --region="$REGION" \
+  --network=lb-network \
+  --range=10.131.0.0/23 \
+  --project="$GOOGLE_CLOUD_PROJECT"
+
+gcloud compute service-attachments create lb-psc-sa \
+  --region="$REGION" \
+  --producer-forwarding-rule=serverless-lb-forwarding-rule \
+  --connection-preference=ACCEPT_AUTOMATIC \
+  --nat-subnets=lb-psc-subnet \
+  --project="$GOOGLE_CLOUD_PROJECT"
 ```
 
-### 5. Create Client VM & PSC Attachment for Proxy
+### 5. Apigee Organization (Consumer)
+The Apigee organization is where you will configure the connection to the service attachment.
+
+Create an Endpoint Attachment: In your Apigee organization, create an Endpoint Attachment referencing the Service Attachment URI from the previous step.
+
+This can be done in the Google Cloud Console by navigating to Apigee > Management > Endpoint attachments.
+
+You can also use the Apigee API (e.g., using a REST API call). The request will include the service_attachment URI.
+
+Verify Connection: Once created, verify the connection state of the Endpoint Attachment is ACCEPTED and the state is ACTIVE. The Endpoint Attachment will provide a Host IP address that you will use in your API Proxies.
+
+### 6. Create Client VM & PSC Attachment for Proxy
 
 ```bash
 gcloud compute instances create vm-client \
@@ -327,20 +352,6 @@ gcloud compute firewall-rules create fw-allow-ssh \
   --direction=ingress \
   --target-tags=allow-ssh \
   --rules=tcp:22 \
-  --project="$GOOGLE_CLOUD_PROJECT"
-
-gcloud compute networks subnets create lb-psc-subnet \
-  --purpose=PRIVATE_SERVICE_CONNECT \
-  --region="$REGION" \
-  --network=lb-network \
-  --range=10.131.0.0/23 \
-  --project="$GOOGLE_CLOUD_PROJECT"
-
-gcloud compute service-attachments create lb-psc-sa \
-  --region="$REGION" \
-  --producer-forwarding-rule=serverless-lb-forwarding-rule \
-  --connection-preference=ACCEPT_AUTOMATIC \
-  --nat-subnets=lb-psc-subnet \
   --project="$GOOGLE_CLOUD_PROJECT"
 ```
 
