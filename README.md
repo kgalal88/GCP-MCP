@@ -157,12 +157,6 @@ Vertex AI / External APIs
 
 ## 🚀 Deployment Commands
 
-### Deploy FastApi Proxy Service
-
-```bash
-gcloud run deploy fastapi-job-proxy --source . --region us-central1 --project=waybackhome-qxln4tprji8q9zklz8 --allow-unauthenticated --service-account fastapi-job-proxy@waybackhome-qxln4tprji8q9zklz8.iam.gserviceaccount.com
-```
-
 ### Deploy MCP Toolbox Service
 
 ```bash
@@ -197,7 +191,14 @@ gcloud run deploy jobs-agent \
   --source jobs_agent \
   --region $REGION \
   --project=$GOOGLE_CLOUD_PROJECT \
-  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
+  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL,AGENT_API_URL=$AGENT_URL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
+```
+
+```bash
+gcloud run services update jobs-agent \
+  --region $REGION \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL,AGENT_API_URL=$AGENT_URL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
 ```
 
 ---
@@ -212,7 +213,55 @@ AGENT_URL=$(gcloud run services describe jobs-agent \
 
 echo "Agent URL: $AGENT_URL"
 ```
+---
 
+### Deploy FastApi Proxy Service
+
+```bash
+cd fastapi-job-proxy/
+gcloud run deploy fastapi-job-proxy \
+--source . \
+--region $REGION \
+--project=$GOOGLE_CLOUD_PROJECT \
+--allow-unauthenticated \
+--set-env-vars "AGENT_API_URL=$AGENT_URL,API_URL=$TOOLBOX_URL,TARGET_SA=498580508531-compute@developer.gserviceaccount.com,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION" \
+--service-account 498580508531-compute@developer.gserviceaccount.com
+```
+
+```bash
+gcloud run services update fastapi-job-proxy \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --set-env-vars "AGENT_API_URL=$AGENT_URL,API_URL=$TOOLBOX_URL,TARGET_SA=498580508531-compute@developer.gserviceaccount.com,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION" \
+  --service-account 498580508531-compute@developer.gserviceaccount.com
+```
+```bash
+gcloud iam service-accounts add-iam-policy-binding 498580508531-compute@developer.gserviceaccount.com \
+  --member="serviceAccount:498580508531-compute@developer.gserviceaccount.com" \
+  --role="roles/iam.serviceAccountTokenCreator" \
+  --project=$GOOGLE_CLOUD_PROJECT
+```
+```bash
+gcloud run services add-iam-policy-binding fastapi-job-proxy \
+  --region=us-central1 \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --member="serviceAccount:498580508531-compute@developer.gserviceaccount.com" \
+  --role="roles/run.invoker"
+```
+```bash
+gcloud run services add-iam-policy-binding toolbox-service \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --member="serviceAccount:498580508531-compute@developer.gserviceaccount.com" \
+  --role="roles/run.invoker"
+```
+```bash
+gcloud run services add-iam-policy-binding jobs-agent \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --member="serviceAccount:498580508531-compute@developer.gserviceaccount.com" \
+  --role="roles/run.invoker"
+```
 ---
 
 ### Configure Custom Audiences
@@ -220,8 +269,17 @@ echo "Agent URL: $AGENT_URL"
 ```bash
 gcloud run services update jobs-agent \
   --add-custom-audiences=jobs-agent \
-  --project=waybackhome-qxln4tprji8q9zklz8 \
-  --region=us-central1
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --service-account 498580508531-compute@developer.gserviceaccount.com
+```
+
+```bash
+gcloud run services update toolbox-service \
+  --add-custom-audiences=jobs-agent \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --service-account 498580508531-compute@developer.gserviceaccount.com
 ```
 
 ---
@@ -230,7 +288,7 @@ gcloud run services update jobs-agent \
 
 ```bash
 gcloud run services replace service.yaml \
-  --project=waybackhome-qxln4tprji8q9zklz8 \
+  --project=$GOOGLE_CLOUD_PROJECT \
   --region=$REGION
 ```
 
@@ -241,7 +299,7 @@ gcloud run services replace service.yaml \
 ```bash
 gcloud run services describe jobs-agent-mcp \
   --region=$REGION \
-  --project=waybackhome-qxln4tprji8q9zklz8
+  --project=$GOOGLE_CLOUD_PROJECT
 ```
 
 ---
@@ -250,9 +308,9 @@ gcloud run services describe jobs-agent-mcp \
 
 ```bash
 gcloud auth print-identity-token \
-  --impersonate-service-account way-back-home-sa@waybackhome-qxln4tprji8q9zklz8.iam.gserviceaccount.com \
+  --impersonate-service-account 498580508531-compute@developer.gserviceaccount.com \
   --audiences='jobs-agent' \
-  --project=waybackhome-qxln4tprji8q9zklz8
+  --project=$GOOGLE_CLOUD_PROJECT
 ```
 
 ---

@@ -15,7 +15,7 @@ app = FastAPI()
 security = HTTPBearer()
 
 # Environment variables
-API_URL = os.getenv("API_URL", "https://toolbox-service-99546327658.us-central1.run.app/api/tool")
+API_URL = os.getenv("API_URL", "https://toolbox-service-99546327658.us-central1.run.app")
 
 AGENT_API_URL = os.getenv("AGENT_API_URL", "https://jobs-agent-99546327658.us-central1.run.app")
 
@@ -51,9 +51,10 @@ def search_jobs(payload: dict, request: Request, credentials: HTTPAuthorizationC
     )
 
     response = requests.post(
-        API_URL + "/search-jobs/invoke",
+        API_URL + "/api/tool/search-jobs/invoke",
         json=payload,
-        headers=incoming_headers
+        headers=incoming_headers,
+        verify=False
     )
 
     return {
@@ -86,9 +87,10 @@ def search_jobs_by_description(payload: dict, request: Request, credentials: HTT
     )
 
     response = requests.post(
-        API_URL + "/search-jobs-by-description/invoke",
+        API_URL + "/api/tool/search-jobs-by-description/invoke",
         json=payload,
-        headers=incoming_headers
+        headers=incoming_headers,
+        verify=False
     )
 
     return {
@@ -121,9 +123,10 @@ def add_job(payload: dict, request: Request, credentials: HTTPAuthorizationCrede
     )
 
     response = requests.post(
-        API_URL + "/add-job/invoke",
+        API_URL + "/api/tool/add-job/invoke",
         json=payload,
-        headers=incoming_headers
+        headers=incoming_headers,
+        verify=False
     )
 
     return {
@@ -157,7 +160,8 @@ def get_agent_sessions(request: Request, credentials: HTTPAuthorizationCredentia
 
     response = requests.get(
         AGENT_API_URL + "/apps/jobs_agent/users/user/sessions",
-        headers=incoming_headers
+        headers=incoming_headers,
+        verify=False
     )
 
     return {
@@ -189,10 +193,13 @@ def create_agent_session(payload: dict, request: Request, credentials: HTTPAutho
         f"Bearer {credentials.credentials}"
     )
 
+    appName = payload.get("appName", "jobs_agent")
+
     response = requests.post(
-        AGENT_API_URL + "/apps/jobs_agent/users/user/sessions",
+        AGENT_API_URL + f"/apps/{appName}/users/user/sessions",
         json=payload,
-        headers=incoming_headers
+        headers=incoming_headers,
+        verify=False
     )
 
     return {
@@ -252,7 +259,8 @@ def run_agent(payload: dict, request: Request, credentials: HTTPAuthorizationCre
     response = requests.post(
         AGENT_API_URL + "/run",
         json=payload,
-        headers=incoming_headers
+        headers=incoming_headers,
+        verify=False
     )
 
     return {

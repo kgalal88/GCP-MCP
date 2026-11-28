@@ -1,0 +1,319 @@
+ cd fastapi-job-proxy/
+gcloud run deploy fastapi-job-proxy-internal \
+    --source . \
+    --region $REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --allow-unauthenticated \
+    --ingress=internal \
+    --set-env-vars "AGENT_API_URL=$AGENT_URL_INTERNAL,API_URL=$TOOLBOX_URL_INTERNAL,TARGET_SA=498580508531-compute@developer.gserviceaccount.com,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION" \
+    --service-account 498580508531-compute@developer.gserviceaccount.com
+
+gcloud compute networks create lb-network --subnet-mode=custom --project=$GOOGLE_CLOUD_PROJECT
+
+gcloud compute networks subnets create lb-subnet \
+    --network=lb-network \
+    --range=10.1.2.0/24 \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+
+gcloud compute networks subnets create proxy-only-subnet \
+    --purpose=REGIONAL_MANAGED_PROXY \
+    --role=ACTIVE \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network=lb-network \
+    --range=10.129.0.0/23
+
+gcloud compute network-endpoint-groups create fastapi-job-proxy-neg \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network-endpoint-type=serverless  \
+    --cloud-run-service=fastapi-job-proxy-internal
+
+gcloud compute backend-services create fastapi-job-proxy-backend \
+    --load-balancing-scheme=INTERNAL_MANAGED \
+    --protocol=HTTPS \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+    
+gcloud compute backend-services add-backend fastapi-job-proxy-backend \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network-endpoint-group=fastapi-job-proxy-neg \
+    --network-endpoint-group-region=$REGION
+
+gcloud compute url-maps create fastapi-job-proxy-url-map \
+    --default-service=fastapi-job-proxy-backend \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+
+
+### HTTPS
+openssl ecparam -name prime256v1 -genkey -noout -out certs/cert.key
+openssl req -new -key certs/cert.key \
+    -out certs/cert.csr
+openssl x509 -req \
+    -signkey certs/cert.key \
+    -in certs/cert.csr \
+    -out certs/cert.crt \
+    -extensions extension_requirements \
+    -days 365
+
+gcloud compute ssl-certificates create lb-self-cert  \
+    --certificate certs/cert.crt  \
+    --private-key certs/cert.key  \
+    --region=$REGION
+
+gcloud compute target-https-proxies create serverless-lb-target-proxy  \
+    --ssl-certificates=lb-self-cert  \
+    --url-map=fastapi-job-proxy-url-map  \
+    --region=$REGION
+    
+gcloud compute forwarding-rules create serverless-lb-forwarding-rule  \
+    --load-balancing-scheme=INTERNAL_MANAGED  \
+    --network=lb-network  \
+    --subnet=lb-subnet  \
+    --target-https-proxy=serverless-lb-target-proxy  \
+    --target-https-proxy-region=$REGION  \
+    --region=$REGION  \
+    --ports=443
+
+gcloud compute firewall-rules create fw-allow-https  \
+    --network=lb-network  \
+    --allow=tcp:443  \
+    --direction=INGRESS  \
+    --source-ranges=0.0.0.0/0  \
+    --target-tags=allow-https
+
+
+gcloud compute instances create vm-client \
+    --image-family=debian-12 \
+    --image-project=debian-cloud \
+    --tags=allow-ssh \
+    --network=lb-network \
+    --subnet=lb-subnet \
+    --project=$GOOGLE_CLOUD_PROJECT
+    
+gcloud compute firewall-rules create fw-allow-ssh \
+  --network=lb-network \
+  --action=allow \
+  --direction=ingress \
+  --target-tags=allow-ssh \
+  --rules=tcp:22 \
+  --project=$GOOGLE_CLOUD_PROJECT
+    
+gcloud compute ssh vm-client \
+  --zone=$ZONE \
+  --project=$GOOGLE_CLOUD_PROJECT
+
+curl --request POST \
+  --url https://10.1.2.4/generate-token \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "client_id": "jobs-agent"
+}' -k
+
+curl --request POST \
+  --url https://10.1.2.4/search-jobs \
+  --header 'Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6Ijk0M2EzYTVkN2Q5MTk2MjVhNDU0ZTQ4OWI3NWMyOWFkYWI1N2FjYmEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJqb2JzLWFnZW50IiwiYXpwIjoiMTE2NTcyOTQxNTAyOTEzMjI5MjUwIiwiZW1haWwiOiI0OTg1ODA1MDg1MzEtY29tcHV0ZUBkZXZlbG9wZXIuZ3NlcnZpY2VhY2NvdW50LmNvbSIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJleHAiOjE3OTU3MDQ4MjYsImlhdCI6MTc5NTcwMTIyNiwiaXNzIjoiaHR0cHM6Ly9hY2NvdW50cy5nb29nbGUuY29tIiwic3ViIjoiMTE2NTcyOTQxNTAyOTEzMjI5MjUwIn0.XmQJI1R69bPO_ogoy1z5sHzPvKnLiRdH57Czur1Xq6F9krOpf11ukx8o-Mnkk1JjoKPNyJuNdbLJhjjwHdUn7w_Uwg12ZG3CwoERDL4PZHWinOFL8GUB2IlI3UPStbSdfidDPPdiRE9b1v1sFVgQgO5DOAsMJqvFtADXg45XOfu1GdU2xUdS1md5RqnquMVgcWs4XAy9ZeFE0BkA80V6P1FAUtOxynZaPGC1WcdqPhDTHcRBtGjMKIvPymOdLg43Nrw0wWPgvMv6aYN1Uh4PTm3h78a52npSCjmwYXmd4w2SuUwfTmzEHjaWciKqp2BljjKLiUsJygwyLZqugmxthA' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "role": "Backend",
+  "tech_stack": "Angular"
+}' -k
+
+gcloud compute networks subnets create lb-psc-subnet \
+  --purpose=PRIVATE_SERVICE_CONNECT \
+  --region="$REGION" \
+  --network=lb-network \
+  --range=10.131.0.0/23
+
+gcloud compute service-attachments create lb-psc-sa  \
+  --region="$REGION"  \
+  --producer-forwarding-rule=serverless-lb-forwarding-rule  \
+  --connection-preference=ACCEPT_AUTOMATIC  \
+  --nat-subnets=lb-psc-subnet  \
+  --project="$GOOGLE_CLOUD_PROJECT"
+
+###
+cd agent/
+gcloud run deploy jobs-agent-internal \
+  --source jobs_agent \
+  --region $REGION \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --ingress=internal \
+  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL_INTERNAL,AGENT_API_URL=$AGENT_URL_INTERNAL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
+
+gcloud run services add-iam-policy-binding jobs-agent-internal \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --member="serviceAccount:498580508531-compute@developer.gserviceaccount.com" \
+  --role="roles/run.invoker"
+
+gcloud run services update jobs-agent-internal \
+  --add-custom-audiences=jobs-agent \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --service-account 498580508531-compute@developer.gserviceaccount.com \
+  --network=lb-network  \
+  --subnet=lb-subnet
+
+gcloud compute network-endpoint-groups create jobs-agent-neg \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network-endpoint-type=serverless  \
+    --cloud-run-service=jobs-agent-internal
+
+gcloud compute backend-services create jobs-agent-backend \
+    --load-balancing-scheme=INTERNAL_MANAGED \
+    --protocol=HTTPS \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+    
+gcloud compute backend-services add-backend jobs-agent-backend \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network-endpoint-group=jobs-agent-neg \
+    --network-endpoint-group-region=$REGION
+
+gcloud compute url-maps create jobs-agent-url-map \
+    --default-service=jobs-agent-backend \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+
+
+gcloud compute target-https-proxies create serverless-lb-target-proxy-jobs-agent  \
+    --ssl-certificates=lb-self-cert  \
+    --url-map=jobs-agent-url-map  \
+    --region=$REGION
+    
+gcloud compute forwarding-rules create serverless-lb-forwarding-rule-jobs-agent  \
+    --load-balancing-scheme=INTERNAL_MANAGED  \
+    --network=lb-network  \
+    --subnet=lb-subnet  \
+    --target-https-proxy=serverless-lb-target-proxy-jobs-agent  \
+    --target-https-proxy-region=$REGION  \
+    --region=$REGION  \
+    --ports=443
+
+curl --request POST \
+  --url https://10.1.2.4/generate-token \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "client_id": "jobs-agent"
+}' -k
+
+curl --request POST \
+  --url https://10.1.2.5/apps/workspace/users/user/sessions \
+  --header 'Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6Ijk0M2EzYTVkN2Q5MTk2MjVhNDU0ZTQ4OWI3NWMyOWFkYWI1N2FjYmEiLCJ0eXAiOiJKV1QifQ.eyJhdWQiOiJqb2JzLWFnZW50IiwiYXpwIjoiMTE2NTcyOTQxNTAyOTEzMjI5MjUwIiwiZW1haWwiOiI0OTg1ODA1MDg1MzEtY29tcHV0ZUBkZXZlbG9wZXIuZ3NlcnZpY2VhY2NvdW50LmNvbSIsImVtYWlsX3ZlcmlmaWVkIjp0cnVlLCJleHAiOjE3OTU3MjA1NTcsImlhdCI6MTc5NTcxNjk1NywiaXNzIjoiaHR0cHM6Ly9hY2NvdW50cy5nb29nbGUuY29tIiwic3ViIjoiMTE2NTcyOTQxNTAyOTEzMjI5MjUwIn0.HV_MKDP8eItpEqqKvmTZYwayMb2br_AYUJiOB52uq6s60GlXgaHo-G5A799270Yj3lWnQg0kvIznX0iLhiOBes56TlZE8DClD1IVhIjc0Nsn33a_iNC5e-0Mj8jKo084x62pQacYgYIVxMInu81nJ_0Lo1U-e-9-IrIw8uIGBQrkNUeW8DaDF0bsH8gXrm-QLdKyAMhbkWvSqrQOZzetxltd1N9yawogdj0vce7tNzaabj4Qxr3yJyhOC8m1iH1q5hoCWXZ9xjoNdqWdkgRNV_do6Qt6IPVp52n9Nsh5ONInHMN6m6Q-ObH6-_Qe6i7XdybqkwN-EtYBF2hZO-SbqQ' \
+  --header 'Content-Type: application/json' \
+  --data '{
+  "appName": "workspace"
+}' -k
+
+AGENT_URL_INTERNAL=https://10.1.2.5
+
+gcloud run services update fastapi-job-proxy-internal \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --set-env-vars "AGENT_API_URL=$AGENT_URL_INTERNAL,API_URL=$TOOLBOX_URL_INTERNAL,TARGET_SA=498580508531-compute@developer.gserviceaccount.com,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION" \
+  --service-account 498580508531-compute@developer.gserviceaccount.com \
+  --network=lb-network  \
+  --subnet=lb-subnet  \
+  --vpc-egress=private-ranges-only
+
+###
+
+
+#####
+cd agent/
+gcloud run deploy toolbox-service-internal \
+  --source deploy-toolbox/ \
+  --region $REGION \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --ingress=internal \
+  --set-env-vars "DB_PASSWORD=$DB_PASSWORD,DB_INSTANCE=$DB_INSTANCE,DB_NAME=$DB_NAME,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,REGION=$REGION,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION"
+
+gcloud run services add-iam-policy-binding toolbox-service-internal \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --member="serviceAccount:498580508531-compute@developer.gserviceaccount.com" \
+  --role="roles/run.invoker"
+
+gcloud run services update toolbox-service-internal \
+  --add-custom-audiences=jobs-agent \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --service-account 498580508531-compute@developer.gserviceaccount.com \
+  --network=lb-network  \
+  --subnet=lb-subnet
+
+gcloud compute network-endpoint-groups create toolbox-service-neg \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network-endpoint-type=serverless  \
+    --cloud-run-service=toolbox-service-internal
+
+gcloud compute backend-services create toolbox-service-backend \
+    --load-balancing-scheme=INTERNAL_MANAGED \
+    --protocol=HTTPS \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+    
+gcloud compute backend-services add-backend toolbox-service-backend \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT \
+    --network-endpoint-group=toolbox-service-neg \
+    --network-endpoint-group-region=$REGION
+
+gcloud compute url-maps create toolbox-service-url-map \
+    --default-service=toolbox-service-backend \
+    --region=$REGION \
+    --project=$GOOGLE_CLOUD_PROJECT
+
+
+gcloud compute target-https-proxies create serverless-lb-target-toolbox-service  \
+    --ssl-certificates=lb-self-cert  \
+    --url-map=toolbox-service-url-map  \
+    --region=$REGION
+    
+gcloud compute forwarding-rules create serverless-lb-forwarding-rule-toolbox-service  \
+    --load-balancing-scheme=INTERNAL_MANAGED  \
+    --network=lb-network  \
+    --subnet=lb-subnet  \
+    --target-https-proxy=serverless-lb-target-toolbox-service  \
+    --target-https-proxy-region=$REGION  \
+    --region=$REGION  \
+    --ports=443
+
+gcloud compute forwarding-rules list
+
+gcloud run services describe toolbox-service-internal   --region=$REGION   --project=$GOOGLE_CLOUD_PROJECT
+
+TOOLBOX_URL_INTERNAL=https://10.1.2.7
+
+gcloud run services update fastapi-job-proxy-internal \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --region=$REGION \
+  --set-env-vars "AGENT_API_URL=$AGENT_URL_INTERNAL,API_URL=$TOOLBOX_URL_INTERNAL,TARGET_SA=498580508531-compute@developer.gserviceaccount.com,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION"
+
+gcloud run services update jobs-agent-internal \
+  --region $REGION \
+  --project=$GOOGLE_CLOUD_PROJECT \
+  --set-env-vars "TOOLBOX_URL=$TOOLBOX_URL_INTERNAL,AGENT_API_URL=$AGENT_URL_INTERNAL,GOOGLE_CLOUD_PROJECT=$GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION=$GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI=TRUE"
+
+
+gcloud compute networks subnets create lb-psc-subnet-toolbox-service \
+  --purpose=PRIVATE_SERVICE_CONNECT \
+  --region="$REGION" \
+  --network=lb-network \
+  --range=10.132.0.0/23
+
+gcloud compute service-attachments create lb-psc-sa-toolbox-service  \
+  --region="$REGION"  \
+  --producer-forwarding-rule=serverless-lb-forwarding-rule-toolbox-service  \
+  --connection-preference=ACCEPT_AUTOMATIC  \
+  --nat-subnets=lb-psc-subnet-toolbox-service  \
+  --project="$GOOGLE_CLOUD_PROJECT"
+
+#####
