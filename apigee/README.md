@@ -115,7 +115,11 @@ gcloud run services add-iam-policy-binding toolbox-service-internal \
   --region="$REGION" \
   --member="serviceAccount:$TARGET_SA" \
   --role="roles/run.invoker"
+```
 
+#### 2.1 Create the load balancer
+
+```bash
 gcloud compute network-endpoint-groups create toolbox-service-neg \
   --region="$REGION" \
   --project="$GOOGLE_CLOUD_PROJECT" \
@@ -156,7 +160,7 @@ gcloud compute forwarding-rules create serverless-lb-forwarding-rule-toolbox-ser
   --project="$GOOGLE_CLOUD_PROJECT"
 ```
 
-Capture the internal IP of `serverless-lb-forwarding-rule-toolbox-service` (e.g., `10.1.2.7`) and create its PSC service attachment:
+Capture the internal IP of `serverless-lb-forwarding-rule-toolbox-service` (e.g., `10.1.2.7`):
 
 ```bash
 TOOLBOX_IP=$(gcloud compute forwarding-rules describe serverless-lb-forwarding-rule-toolbox-service \
@@ -164,7 +168,11 @@ TOOLBOX_IP=$(gcloud compute forwarding-rules describe serverless-lb-forwarding-r
   --project="$GOOGLE_CLOUD_PROJECT" \
   --format="value(IPAddress)")
 export TOOLBOX_URL_INTERNAL="https://${TOOLBOX_IP}"
+```
 
+#### 2.2 Create the service attachment
+
+```bash
 gcloud compute networks subnets create lb-psc-subnet-toolbox-service \
   --purpose=PRIVATE_SERVICE_CONNECT \
   --region="$REGION" \
@@ -200,7 +208,11 @@ gcloud run services add-iam-policy-binding jobs-agent-internal \
   --region="$REGION" \
   --member="serviceAccount:$TARGET_SA" \
   --role="roles/run.invoker"
+```
 
+#### 3.1 Create the load balancer
+
+```bash
 gcloud compute network-endpoint-groups create jobs-agent-neg \
   --region="$REGION" \
   --project="$GOOGLE_CLOUD_PROJECT" \
@@ -273,7 +285,11 @@ gcloud compute network-endpoint-groups create fastapi-job-proxy-neg \
   --project="$GOOGLE_CLOUD_PROJECT" \
   --network-endpoint-type=serverless \
   --cloud-run-service=fastapi-job-proxy-internal
+```
 
+#### 4.1 Create the load balancer
+
+```bash
 gcloud compute backend-services create fastapi-job-proxy-backend \
   --load-balancing-scheme=INTERNAL_MANAGED \
   --protocol=HTTPS \
@@ -306,7 +322,11 @@ gcloud compute forwarding-rules create serverless-lb-forwarding-rule \
   --region="$REGION" \
   --ports=443 \
   --project="$GOOGLE_CLOUD_PROJECT"
+```
 
+#### 4.2 Create the service attachment
+
+```bash
 gcloud compute networks subnets create lb-psc-subnet \
   --purpose=PRIVATE_SERVICE_CONNECT \
   --region="$REGION" \
