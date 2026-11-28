@@ -119,6 +119,10 @@ gcloud run services add-iam-policy-binding toolbox-service-internal \
 
 #### 2.1 Create the load balancer
 
+In the following diagram, the load balancer uses a serverless NEG backend to direct requests to a serverless Cloud Run service.
+
+Traffic going from the load balancer to the serverless NEG backends uses special routes defined outside your VPC that aren't subject to firewall rules. Therefore, if your load balancer only has serverless NEG backends, you don't need to create firewall rules to allow traffic from the proxy-only subnet to the serverless backend.
+
 <img width="1013" height="297" alt="image" src="https://github.com/user-attachments/assets/b86c65f5-83bb-4207-b8ea-ac76c3c30d37" />
 
 ```bash
