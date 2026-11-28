@@ -1,4 +1,5 @@
-# Internal Cloud Run & Regional Internal Load Balancer Architecture
+# Exposing MCP Toolbox Securely Through Apigee X: Cloud Run, Private Service Connect, Vertex AI, and Cloud SQL
+## Internal Cloud Run & Regional Internal Load Balancer Architecture
 
 This repository deploys an internal, VPC-backed Google Cloud Run microservices stack fronted by **Regional Internal Application Load Balancers (`INTERNAL_MANAGED`)**, self-signed TLS certificates, and **Private Service Connect (PSC)** service attachments.
 
