@@ -447,3 +447,5 @@ curl --request POST \
     "appName": "workspace"
   }' -k
 ```
+### Related Medium article
+https://medium.com/@khalid.mtwaly/securing-the-mcp-toolbox-on-google-cloud-internal-cloud-run-regional-load-balancers-and-private-609d367fe571
